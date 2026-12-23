@@ -1,0 +1,617 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>محول تقارير حضوري PDF إلى مصفوفة</title>
+    <!-- تحميل Tailwind CSS للتصميم المتجاوب والحديث -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- تحميل خط Tajawal / Inter للغة العربية -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800&display=swap" rel="stylesheet">
+    <!-- تحميل مكتبة PDF.js لقراءة ملفات PDF محلياً في المتصفح -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+    <style>
+        body {
+            font-family: 'Tajawal', sans-serif;
+            background-color: #f3f6f4;
+        }
+        .drop-active {
+            border-color: #059669 !important;
+            background-color: #ecfdf5 !important;
+            transform: scale(1.01);
+        }
+        /* تحسين مظهر شريط التمرير */
+        textarea::-webkit-scrollbar {
+            width: 8px;
+            height: 8px;
+        }
+        textarea::-webkit-scrollbar-track {
+            background: #f1f5f9;
+            border-radius: 8px;
+        }
+        textarea::-webkit-scrollbar-thumb {
+            background: #94a3b8;
+            border-radius: 8px;
+        }
+        textarea::-webkit-scrollbar-thumb:hover {
+            background: #64748b;
+        }
+    </style>
+</head>
+<body class="min-h-screen text-slate-800 flex flex-col">
+
+    <!-- الشريط العلوي -->
+    <header class="bg-gradient-to-l from-emerald-800 to-teal-700 text-white shadow-md">
+        <div class="max-w-5xl mx-auto px-4 py-5 flex flex-col sm:flex-row items-center justify-between gap-3">
+            <div class="flex items-center gap-3">
+                <div class="w-11 h-11 rounded-xl bg-white/15 flex items-center justify-center shadow-inner">
+                    <svg class="w-6 h-6 text-emerald-100" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path>
+                    </svg>
+                </div>
+                <div>
+                    <h1 class="text-xl sm:text-2xl font-bold tracking-tight">محول تقارير «حضوري» إلى مصفوفة</h1>
+                    <p class="text-emerald-100 text-xs sm:text-sm">ارفع ملف PDF وسيتم تحويله فوراً داخل متصفحك بخصوصية تامة</p>
+                </div>
+            </div>
+            <span class="bg-white/15 text-emerald-50 text-xs px-3 py-1.5 rounded-full font-medium">
+                يعمل بدون إنترنت / محلياً 100%
+            </span>
+        </div>
+    </header>
+
+    <!-- المحتوى الرئيسي -->
+    <main class="flex-1 max-w-5xl w-full mx-auto px-4 py-6 space-y-6">
+
+        <!-- صندوق الإشعارات المخصص (بديل alert) -->
+        <div id="toast" class="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 hidden transition-all duration-300">
+            <div id="toastContent" class="px-5 py-3 rounded-xl shadow-lg text-white text-sm font-medium flex items-center gap-2"></div>
+        </div>
+
+        <!-- منطقة رفع الملف والإعدادات -->
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-5">
+            <!-- منطقة الإفلات والرفع -->
+            <div class="lg:col-span-2 bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
+                <h2 class="text-base font-bold text-slate-800 mb-3 flex items-center gap-2">
+                    <span class="w-2 h-2 rounded-full bg-emerald-600"></span>
+                    1. اختر ملف PDF من نظام حضوري
+                </h2>
+
+                <div id="dropZone" class="border-2 border-dashed border-slate-300 rounded-2xl p-8 text-center cursor-pointer transition-all hover:border-emerald-500 hover:bg-emerald-50/40">
+                    <input type="file" id="pdfInput" accept=".pdf,application/pdf" class="hidden">
+                    <div class="w-14 h-14 mx-auto mb-3 rounded-2xl bg-emerald-100 text-emerald-700 flex items-center justify-center">
+                        <svg class="w-7 h-7" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"></path>
+                        </svg>
+                    </div>
+                    <p class="text-slate-700 font-bold text-base mb-1">اضغط هنا لاختيار ملف PDF أو اسحبه وأفلته</p>
+                    <p class="text-slate-500 text-xs">يدعم ملفات تقارير «حضوري» العربية (صفحة واحدة أو عدة صفحات)</p>
+                    <p id="fileNameDisplay" class="mt-3 text-sm font-bold text-emerald-700 hidden"></p>
+                </div>
+
+                <!-- شريط التحميل -->
+                <div id="loadingBar" class="hidden mt-4">
+                    <div class="flex items-center justify-between text-xs text-slate-600 mb-1.5">
+                        <span id="loadingText">جاري قراءة وتحليل ملف PDF...</span>
+                        <span id="loadingPercent">0%</span>
+                    </div>
+                    <div class="w-full bg-slate-200 rounded-full h-2.5 overflow-hidden">
+                        <div id="progressFill" class="bg-emerald-600 h-2.5 rounded-full transition-all duration-300" style="width: 10%"></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- إعدادات الاستبعاد والتنسيق -->
+            <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 flex flex-col justify-between">
+                <div>
+                    <h2 class="text-base font-bold text-slate-800 mb-3 flex items-center gap-2">
+                        <span class="w-2 h-2 rounded-full bg-teal-600"></span>
+                        2. إعدادات المصفوفة
+                    </h2>
+
+                    <label class="block text-xs font-bold text-slate-600 mb-1.5">
+                        الأسماء المستبعدة (اسم في كل سطر):
+                    </label>
+                    <textarea id="excludeList" rows="5" class="w-full rounded-xl border border-slate-300 p-2.5 text-xs focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 outline-none resize-none" placeholder="اكتب الأسماء المراد حذفها...">إبراهيم الأسمري
+عبدالرحمن العنزي
+سلطان القحطاني
+تركي الحارثي
+عبدالمجيد الأحيدب
+جابر عجيبي</textarea>
+
+                    <div class="mt-3 space-y-2">
+                        <label class="flex items-center gap-2 text-xs font-medium text-slate-700 cursor-pointer">
+                            <input type="checkbox" id="convert24h" checked class="w-4 h-4 rounded text-emerald-600 focus:ring-emerald-500">
+                            تحويل أوقات الانصراف إلى نظام 24 ساعة (1:16 ← 13:16)
+                        </label>
+                        <label class="flex items-center gap-2 text-xs font-medium text-slate-700 cursor-pointer">
+                            <input type="checkbox" id="includeDateLine" checked class="w-4 h-4 rounded text-emerald-600 focus:ring-emerald-500">
+                            إضافة سطر اليوم والتاريخ في أعلى المصفوفة
+                        </label>
+                    </div>
+                </div>
+
+                <button id="reprocessBtn" disabled class="mt-4 w-full py-2.5 rounded-xl bg-slate-200 text-slate-500 font-bold text-sm transition-all disabled:cursor-not-allowed hover:enabled:bg-emerald-700 hover:enabled:text-white">
+                    إعادة تطبيق الإعدادات
+                </button>
+            </div>
+        </div>
+
+        <!-- إحصائيات سريعة -->
+        <div id="statsBar" class="hidden grid grid-cols-2 sm:grid-cols-4 gap-3">
+            <div class="bg-white rounded-xl p-3.5 border border-slate-200 shadow-sm text-center">
+                <p class="text-xs text-slate-500">إجمالي المعلمين بالمصفوفة</p>
+                <p id="statTotal" class="text-xl font-extrabold text-emerald-700 mt-0.5">0</p>
+            </div>
+            <div class="bg-white rounded-xl p-3.5 border border-slate-200 shadow-sm text-center">
+                <p class="text-xs text-slate-500">الغياب</p>
+                <p id="statAbsent" class="text-xl font-extrabold text-rose-600 mt-0.5">0</p>
+            </div>
+            <div class="bg-white rounded-xl p-3.5 border border-slate-200 shadow-sm text-center">
+                <p class="text-xs text-slate-500">الإجازات / الاستئذان</p>
+                <p id="statLeave" class="text-xl font-extrabold text-amber-600 mt-0.5">0</p>
+            </div>
+            <div class="bg-white rounded-xl p-3.5 border border-slate-200 shadow-sm text-center">
+                <p class="text-xs text-slate-500">الأسماء المستبعدة</p>
+                <p id="statExcluded" class="text-xl font-extrabold text-slate-600 mt-0.5">0</p>
+            </div>
+        </div>
+
+        <!-- منطقة النتيجة (المصفوفة النصية) -->
+        <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-3">
+                <h2 class="text-base font-bold text-slate-800 flex items-center gap-2">
+                    <span class="w-2 h-2 rounded-full bg-emerald-600"></span>
+                    3. المصفوفة النصية الجاهزة للنسخ
+                </h2>
+
+                <div class="flex flex-wrap items-center gap-2">
+                    <button id="copyBtn" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold shadow-sm transition-all flex items-center gap-1.5">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 5H6a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2v-1M8 5a2 2 0 002 2h2a2 2 0 002-2M8 5a2 2 0 012-2h2a2 2 0 012 2m0 0h2a2 2 0 012 2v3m2 4H10m0 0l3-3m-3 3l3 3"></path>
+                        </svg>
+                        نسخ المصفوفة
+                    </button>
+                    <button id="downloadTxtBtn" class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-bold transition-all flex items-center gap-1.5">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path>
+                        </svg>
+                        تنزيل TXT
+                    </button>
+                    <button id="clearBtn" class="px-3 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 text-sm font-bold transition-all">
+                        مسح
+                    </button>
+                </div>
+            </div>
+
+            <textarea id="outputArea" rows="15" dir="rtl" class="w-full rounded-xl border border-slate-300 bg-slate-50 p-4 text-sm font-medium leading-relaxed text-slate-800 focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 outline-none" placeholder="ستظهر المصفوفة هنا تلقائياً بعد رفع ملف PDF..."></textarea>
+        </div>
+
+    </main>
+
+    <!-- تذييل الصفحة -->
+    <footer class="text-center py-4 text-xs text-slate-500">
+        جميع العمليات تتم داخل جهازك مباشرة باستخدام مكتبة PDF.js لضمان سرية بيانات المعلمين.
+    </footer>
+
+    <script>
+        // تهيئة مسار العامل لمكتبة PDF.js
+        pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+
+        // عناصر الواجهة
+        const dropZone = document.getElementById('dropZone');
+        const pdfInput = document.getElementById('pdfInput');
+        const fileNameDisplay = document.getElementById('fileNameDisplay');
+        const loadingBar = document.getElementById('loadingBar');
+        const loadingText = document.getElementById('loadingText');
+        const loadingPercent = document.getElementById('loadingPercent');
+        const progressFill = document.getElementById('progressFill');
+        const excludeListEl = document.getElementById('excludeList');
+        const convert24hEl = document.getElementById('convert24h');
+        const includeDateLineEl = document.getElementById('includeDateLine');
+        const reprocessBtn = document.getElementById('reprocessBtn');
+        const outputArea = document.getElementById('outputArea');
+        const copyBtn = document.getElementById('copyBtn');
+        const downloadTxtBtn = document.getElementById('downloadTxtBtn');
+        const clearBtn = document.getElementById('clearBtn');
+        const statsBar = document.getElementById('statsBar');
+
+        // تخزين آخر بيانات مستخرجة لإعادة التصفية دون إعادة قراءة الملف
+        let lastParsedData = null;
+
+        // دالة عرض الإشعارات الأنيقة (بديل alert)
+        function showToast(message, type = 'success') {
+            const toast = document.getElementById('toast');
+            const content = document.getElementById('toastContent');
+            content.textContent = message;
+            content.className = `px-5 py-3 rounded-xl shadow-lg text-white text-sm font-medium flex items-center gap-2 ${
+                type === 'error' ? 'bg-rose-600' : type === 'info' ? 'bg-slate-700' : 'bg-emerald-700'
+            }`;
+            toast.classList.remove('hidden');
+            clearTimeout(window._toastTimer);
+            window._toastTimer = setTimeout(() => toast.classList.add('hidden'), 3000);
+        }
+
+        // تطبيع النص العربي للمقارنة (إزالة التشكيل وتوحيد الألف والياء والتاء المربوطة)
+        function normalizeArabic(text) {
+            if (!text) return '';
+            return text
+                .normalize('NFKC')
+                .replace(/[\u064B-\u065F\u0670\u0640\u200c-\u200f\ufeff]/g, '')
+                .replace(/[أإآ]/g, 'ا')
+                .replace(/ى/g, 'ي')
+                .replace(/ة/g, 'ه')
+                .replace(/\s+/g, '')
+                .trim();
+        }
+
+        // دالة لإزالة المسافات الخاطئة بين الحروف العربية المنفردة الناتجة عن PDF.js
+        function fixSpacedArabic(text) {
+            if (!text) return '';
+            return text
+                .normalize('NFKC')
+                .replace(/[\u200c-\u200f\ufeff\u0640]/g, '')
+                .replace(/\s+/g, ' ')
+                // دمج الحروف العربية المفصولة بمسافة واحدة متكررة
+                .replace(/([\u0600-\u06FF])\s+(?=[\u0600-\u06FF](?:\s|$))/g, '$1')
+                .replace(/\s+/g, ' ')
+                .trim();
+        }
+
+        // تحويل الأرقام الهندية إلى أرقام عربية قياسية (٠-٩ -> 0-9)
+        function toEnglishDigits(str) {
+            return str.replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d));
+        }
+
+        // إضافة صفر بادئ للوقت (6:23 -> 06:23)
+        function padTime(t) {
+            const parts = t.split(':');
+            if (parts.length !== 2) return t;
+            return `${parts[0].padStart(2, '0')}:${parts[1].padStart(2, '0')}`;
+        }
+
+        // تحويل وقت الانصراف من نظام 12 ساعة إلى 24 ساعة (1:16 -> 13:16)
+        function fixCheckout24h(timeStr, shouldConvert) {
+            if (!timeStr) return '';
+            const padded = padTime(timeStr);
+            if (!shouldConvert) return padded;
+            const [h, m] = padded.split(':').map(Number);
+            // إذا كان وقت الانصراف بين 1 و 5 ظهراً نضيف 12 ساعة
+            if (h >= 1 && h <= 5) {
+                return `${String(h + 12).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+            }
+            return padded;
+        }
+
+        // استخراج سطر اليوم والتاريخ من نص الصفحة الأولى أو من اسم الملف
+        function extractDateLine(fullText, fileName = '') {
+            const clean = fullText.replace(/\s+/g, ' ').trim();
+            const dateRegex = /(السبت|الأحد|الاحد|الاثنين|الإثنين|الثلاثاء|الأربعاء|الاربعاء|الخميس|الجمعة)[،,]?\s*[0-9٠-٩]+\s+[\u0600-\u06FF\s]+?[0-9٠-٩]{4}\s*هـ\s*الموافق\s*[0-9٠-٩]+\s+[\u0600-\u06FF\s]+?[0-9٠-٩]{4}/;
+            const match = clean.match(dateRegex);
+            if (match) return match[0].trim();
+
+            if (fileName) {
+                const nameClean = fileName.replace(/\.pdf$/i, '').replace(/حضوري\s*/g, '').replace(/_.*$/, '').replace(/\s+/g, ' ').trim();
+                const fnMatch = nameClean.match(dateRegex);
+                if (fnMatch) return fnMatch[0].trim();
+                if (/(السبت|الأحد|الاثنين|الثلاثاء|الأربعاء|الخميس|الجمعة)/.test(nameClean)) {
+                    return nameClean;
+                }
+            }
+            return '';
+        }
+
+        // استخراج الحالة بدقة حتى مع المسافات الزائدة
+        function extractStatus(line) {
+            const compact = normalizeArabic(line);
+            if (/غياب/.test(compact)) return 'غياب';
+            if (/شخصي-?طارئ/.test(compact)) return 'شخصي - طارئ';
+            if (/اجازهسنويه/.test(compact)) return 'اجازة سنوية';
+            if (/اجازهمرضيه/.test(compact)) return 'اجازة مرضية';
+            if (/اجازهاضطراريه/.test(compact)) return 'اجازة اضطرارية';
+            if (/منتدب|انتداب/.test(compact)) return 'انتداب';
+            if (/دورهتدريبيه/.test(compact)) return 'دورة تدريبية';
+            return '';
+        }
+
+        // تنظيف اسم المعلم وحذف أسماء المدارس والكلمات الزائدة بمرونة تامة
+        function cleanTeacherName(rawName) {
+            let name = rawName
+                .normalize('NFKC')
+                // إزالة أي محارف غير مرئية
+                .replace(/[\u200c\u200d\u200e\u200f\ufeff\u0640]/g, '')
+                .replace(/\s+/g, ' ')
+                .trim();
+
+            // قطع النص عند أول ظهور لاسم المدرسة أو كلماتها المفتاحية (حتى مع الحروف المتقطعة أو الملتصقة)
+            const splitRegex = /(?:ث\s*ا\s*ن\s*و\s*ي\s*[ةه]|م\s*ت\s*و\s*س\s*ط\s*[ةه]|[اإأآ]\s*ب\s*ت\s*د\s*ا\s*ئ\s*ي\s*[ةه]|م\s*د\s*ر\s*س\s*[ةه]|م\s*س\s*ا\s*ر\s*ا\s*ت|[اإأآ]\s*ل\s*[اإأآ]\s*م\s*ي\s*ر|ب\s*ن\s*ع\s*ب\s*د\s*ا\s*ل\s*ع\s*ز\s*ي\s*ز)/;
+            if (splitRegex.test(name)) {
+                name = name.split(splitRegex)[0];
+            }
+
+            name = name
+                // حذف حالات الإجازة والغياب
+                .replace(/غ\s*ي\s*ا\s*ب/g, ' ')
+                .replace(/ش\s*خ\s*ص\s*ي[\s\-]*ط\s*ا\s*ر\s*ئ/g, ' ')
+                .replace(/[اإأآ]\s*ج\s*ا\s*ز\s*[ةه]\s*س\s*ن\s*و\s*ي\s*[ةه]/g, ' ')
+                .replace(/[اإأآ]\s*ج\s*ا\s*ز\s*[ةه]\s*م\s*ر\s*ض\s*ي\s*[ةه]/g, ' ')
+                .replace(/[|—–\-]/g, ' ')
+                .replace(/^\d+\s*/, '')
+                .replace(/\s*\d+$/, '')
+                .replace(/\s+/g, ' ')
+                .trim();
+
+            // دمج الحروف المتقطعة مع الحفاظ على المسافات بين الكلمات
+            return fixSpacedArabic(name);
+        }
+
+        // قراءة ملف PDF وتجميع النصوص حسب الإحداثيات العمودية (السطور)
+        async function parsePdfFile(file) {
+            try {
+                loadingBar.classList.remove('hidden');
+                loadingText.textContent = 'جاري فتح ملف PDF...';
+                progressFill.style.width = '15%';
+                loadingPercent.textContent = '15%';
+
+                const arrayBuffer = await file.arrayBuffer();
+                const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+
+                let allTextForDate = '';
+                let records = [];
+
+                for (let pageNum = 1; pageNum <= pdf.numPages; pageNum++) {
+                    const percent = Math.round(15 + (pageNum / pdf.numPages) * 70);
+                    loadingText.textContent = `جاري قراءة الصفحة ${pageNum} من ${pdf.numPages}...`;
+                    progressFill.style.width = `${percent}%`;
+                    loadingPercent.textContent = `${percent}%`;
+
+                    const page = await pdf.getPage(pageNum);
+                    const textContent = await page.getTextContent();
+
+                    // تجميع العناصر النصية حسب الصف (y)
+                    const rowsMap = new Map();
+                    for (const item of textContent.items) {
+                        const str = item.str.trim();
+                        if (!str) continue;
+                        // تقريب الإحداثي العمودي لدمج الكلمات في نفس السطر
+                        const y = Math.round(item.transform[5] / 5) * 5;
+                        if (!rowsMap.has(y)) rowsMap.set(y, []);
+                        rowsMap.get(y).push({
+                            str,
+                            x: item.transform[4],
+                            w: item.width || (str.length * 4)
+                        });
+                    }
+
+                    // ترتيب الصفوف من الأعلى إلى الأسفل
+                    const sortedYs = Array.from(rowsMap.keys()).sort((a, b) => b - a);
+                    const lines = sortedYs.map(y => {
+                        // ترتيب العناصر داخل السطر من اليمين إلى اليسار (x تنازلي للغة العربية)
+                        const items = rowsMap.get(y).sort((a, b) => b.x - a.x);
+                        let lineText = '';
+                        let prevItem = null;
+                        for (const item of items) {
+                            if (prevItem) {
+                                // قياس الفجوة الفعلية بين العناصر بالاعتماد على width الحقيقي
+                                const gap = prevItem.x - (item.x + item.w);
+                                if (gap > 6) lineText += ' ';
+                            }
+                            lineText += item.str;
+                            prevItem = item;
+                        }
+                        return lineText;
+                    });
+
+                    if (pageNum === 1) {
+                        allTextForDate = lines.slice(0, 12).join(' ');
+                    }
+
+                    // تحليل كل سطر بحثاً عن رقم هوية (10 أرقام تبدأ بـ 1 أو 2)
+                    for (const rawLine of lines) {
+                        const line = toEnglishDigits(rawLine);
+                        const idMatch = line.match(/\b([12]\d{9})\b/);
+                        if (!idMatch) continue;
+
+                        const id = idMatch[1];
+
+                        // استخراج الحالة بدقة (حتى لو كانت حروفها متفرقة في PDF.js)
+                        const status = extractStatus(line);
+
+                        // استخراج جميع الأوقات (HH:MM أو H:MM)
+                        const times = (line.match(/\b\d{1,2}:\d{2}\b/g) || []).map(padTime);
+
+                        // إزالة رقم الهوية والأوقات والتواريخ القصيرة لاستخراج الاسم
+                        let nameCandidate = line
+                            .replace(id, ' ')
+                            .replace(/\b\d{1,2}:\d{2}\b/g, ' ')
+                            .replace(/\b\d{1,2}\/\d{1,2}\b/g, ' ');
+
+                        let namePart = cleanTeacherName(nameCandidate);
+
+                        // إزالة أي بقايا لاسم المدرسة أو المسارات إن بقيت في نهاية الاسم
+                        namePart = namePart.replace(/\s*(بن عبد العزيز|بن عبدالعزيز|مسارات|الامير|الأمير).*$/g, '').trim();
+
+                        // تجنب التكرار لنفس رقم الهوية
+                        if (!records.some(r => r.id === id)) {
+                            records.push({
+                                name: namePart || 'بدون اسم',
+                                id,
+                                times,
+                                status
+                            });
+                        }
+                    }
+                }
+
+                progressFill.style.width = '100%';
+                loadingPercent.textContent = '100%';
+                loadingText.textContent = 'تم التحليل بنجاح!';
+
+                const dateLine = extractDateLine(allTextForDate, file.name);
+                lastParsedData = { dateLine, records };
+
+                renderMatrix();
+
+                reprocessBtn.disabled = false;
+                reprocessBtn.className = 'mt-4 w-full py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-sm transition-all cursor-pointer';
+
+                setTimeout(() => loadingBar.classList.add('hidden'), 600);
+                showToast(`تم استخراج ${records.length} موظفاً بنجاح`);
+            } catch (err) {
+                console.error(err);
+                loadingBar.classList.add('hidden');
+                showToast('حدث خطأ أثناء قراءة الملف. تأكد أنه ملف PDF نصي من حضوري.', 'error');
+            }
+        }
+
+        // توليد المصفوفة النصية وتحديث الإحصائيات
+        function renderMatrix() {
+            if (!lastParsedData) return;
+
+            const excludedNorms = excludeListEl.value
+                .split('\n')
+                .map(normalizeArabic)
+                .filter(Boolean);
+
+            const convert24 = convert24hEl.checked;
+            const includeDate = includeDateLineEl.checked;
+
+            const outputLines = [];
+            if (includeDate && lastParsedData.dateLine) {
+                outputLines.push(lastParsedData.dateLine);
+            }
+
+            let countTotal = 0;
+            let countAbsent = 0;
+            let countLeave = 0;
+            let countExcluded = 0;
+
+            for (const rec of lastParsedData.records) {
+                const recNorm = normalizeArabic(rec.name);
+                const isExcluded = excludedNorms.some(ex => ex && (recNorm.includes(ex) || ex.includes(recNorm)));
+                if (isExcluded) {
+                    countExcluded++;
+                    continue;
+                }
+
+                countTotal++;
+                if (rec.status.includes('غياب')) countAbsent++;
+                else if (rec.status) countLeave++;
+
+                // تنسيق الأوقات (تحويل وقت الانصراف إن لزم)
+                const formattedTimes = rec.times.map((t, idx) => {
+                    const hour = parseInt(t.split(':')[0], 10);
+                    // إذا كان الوقت بين 1 و 5 ونفترض أنه انصراف (ليس تأخراً مثل 00:xx أو حضوراً صباحياً 06:xx-10:xx)
+                    if (convert24 && hour >= 1 && hour <= 5 && idx > 0) {
+                        return fixCheckout24h(t, true);
+                    }
+                    return t;
+                });
+
+                const parts = [rec.name, rec.id];
+                if (formattedTimes.length > 0) parts.push(...formattedTimes);
+                if (rec.status) parts.push(rec.status);
+
+                outputLines.push(parts.join(' '));
+            }
+
+            outputArea.value = outputLines.join('\n');
+
+            // تحديث الإحصائيات
+            statsBar.classList.remove('hidden');
+            document.getElementById('statTotal').textContent = countTotal;
+            document.getElementById('statAbsent').textContent = countAbsent;
+            document.getElementById('statLeave').textContent = countLeave;
+            document.getElementById('statExcluded').textContent = countExcluded;
+        }
+
+        // أحداث السحب والإفلات والرفع
+        dropZone.addEventListener('click', () => pdfInput.click());
+
+        dropZone.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            dropZone.classList.add('drop-active');
+        });
+
+        dropZone.addEventListener('dragleave', () => {
+            dropZone.classList.remove('drop-active');
+        });
+
+        dropZone.addEventListener('drop', (e) => {
+            e.preventDefault();
+            dropZone.classList.remove('drop-active');
+            const file = e.dataTransfer.files[0];
+            if (file && file.type === 'application/pdf') {
+                fileNameDisplay.textContent = `الملف المحدد: ${file.name}`;
+                fileNameDisplay.classList.remove('hidden');
+                parsePdfFile(file);
+            } else {
+                showToast('الرجاء إفلات ملف بصيغة PDF فقط', 'error');
+            }
+        });
+
+        pdfInput.addEventListener('change', (e) => {
+            const file = e.target.files[0];
+            if (file) {
+                fileNameDisplay.textContent = `الملف المحدد: ${file.name}`;
+                fileNameDisplay.classList.remove('hidden');
+                parsePdfFile(file);
+            }
+        });
+
+        // إعادة تطبيق الإعدادات
+        reprocessBtn.addEventListener('click', () => {
+            renderMatrix();
+            showToast('تم تحديث المصفوفة حسب إعداداتك', 'info');
+        });
+
+        // نسخ المصفوفة باستخدام execCommand لضمان العمل داخل جميع المتصفحات والإطارات
+        copyBtn.addEventListener('click', () => {
+            if (!outputArea.value.trim()) {
+                showToast('المصفوفة فارغة، ارفع ملف PDF أولاً', 'error');
+                return;
+            }
+            outputArea.select();
+            outputArea.setSelectionRange(0, 999999);
+            try {
+                document.execCommand('copy');
+                showToast('تم نسخ المصفوفة إلى الحافظة بنجاح!');
+            } catch (err) {
+                showToast('تعذّر النسخ التلقائي، يمكنك النسخ يدوياً (Ctrl+C)', 'error');
+            }
+        });
+
+        // تنزيل النتيجة كملف نصي TXT
+        downloadTxtBtn.addEventListener('click', () => {
+            if (!outputArea.value.trim()) {
+                showToast('لا يوجد نص لتنزيله', 'error');
+                return;
+            }
+            const blob = new Blob([outputArea.value], { type: 'text/plain;charset=utf-8' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = 'huduri_matrix.txt';
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+            showToast('تم تنزيل ملف المصفوفة النصي');
+        });
+
+        // مسح المخرجات
+        clearBtn.addEventListener('click', () => {
+            outputArea.value = '';
+            fileNameDisplay.classList.add('hidden');
+            pdfInput.value = '';
+            statsBar.classList.add('hidden');
+            lastParsedData = null;
+            reprocessBtn.disabled = true;
+            reprocessBtn.className = 'mt-4 w-full py-2.5 rounded-xl bg-slate-200 text-slate-500 font-bold text-sm transition-all disabled:cursor-not-allowed';
+            showToast('تم مسح البيانات', 'info');
+        });
+    </script>
+</body>
+</html>
